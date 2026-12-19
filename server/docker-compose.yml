@@ -21,6 +21,7 @@ services:
       - ./overrides/audioRateController.py:/opt/xiaozhi-server/core/utils/audioRateController.py:ro
       - ./overrides/sendAudioHandle.py:/opt/xiaozhi-server/core/handle/sendAudioHandle.py:ro
       - ./overrides/helloHandle.py:/opt/xiaozhi-server/core/handle/helloHandle.py:ro
+      - ./overrides/clova_audio.py:/opt/xiaozhi-server/plugins_func/functions/clova_audio.py:ro
     mem_limit: 3g
     cpus: 1.5
     logging:

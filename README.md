@@ -21,6 +21,7 @@ Clova ON+ ──websocket──> nginx (path rahasia + allowlist Device-Id) ─�
 - **Mode cerita untuk anak.** Kisah nabi, sahabat, dan cerita hikmah sekitar 5 menit (6 babak, ~90 kalimat pendek), mengikuti Al-Quran, hadits shahih, dan sirah, tanpa mengarang kejadian.
 - **Lafal "Allah" diperbaiki.** Suara Edge membaca "Allah" sebagai "Alah". `edge_trim.py` mengganti ejaan sebelum dibacakan: "llah" setelah a/u menjadi tebal (Allah, Subhanallah, Rasulullah, shallallahu), sedangkan setelah i tetap tipis (Bismillah, Alhamdulillah). Ejaannya diatur lewat `allah_spelling`.
 - **Kontrol perangkat lewat suara.** Dengan `Intent: function_call`, AI bisa memakai alat MCP bawaan firmware Clova: volume, Bluetooth, dan media. Contoh: "Alexa, kecilkan volume".
+- **Putar murottal dan podcast lewat suara.** `clova_audio.py` menambah alat `play_audio` dan `stop_audio`. Murottal per surat diambil dari [mp3quran.net](https://mp3quran.net) (246 qari, bawaan Mishary Alafasi), sedangkan podcast dan kajian dicari lewat Apple Podcasts lalu dibaca episodenya dari RSS. Contoh: "Alexa, putar surat Yasin suara Sudais", "Alexa, putar kajian Ustadz Adi Hidayat", "Alexa, berhenti". Audio dialirkan oleh pemutar bawaan server, dijeda saat ada pertanyaan, lalu lanjut lagi, dan tidak menyambung ke lagu terkait. YouTube tidak didukung karena YouTube menolak unduhan dari IP data center.
 - **Respons cepat.** `reasoning_effort: none` untuk api.openai.com membuat token pertama keluar 2–3 detik lebih cepat.
 - **Aman.** Port server hanya di localhost. nginx memakai path rahasia dan hanya menerima Device-Id Clova milik sendiri.
 
@@ -32,6 +33,7 @@ Clova ON+ ──websocket──> nginx (path rahasia + allowlist Device-Id) ─�
 | `server/data-config.example.yaml` | Contoh konfigurasi (API key dan alamat dikosongkan) |
 | `server/clova-template.txt` | Template prompt sistem pengganti template bawaan berbahasa Cina |
 | `server/overrides/edge_trim.py` | Provider Edge TTS: pangkas jeda hening, tolak audio terpotong, perbaikan lafal Allah, kecepatan (`rate`) |
+| `server/overrides/clova_audio.py` | Plugin putar murottal (mp3quran.net) dan podcast (Apple Podcasts + RSS) |
 | `server/overrides/openai.py` | Mematikan reasoning untuk api.openai.com |
 | `server/overrides/base.py` | Pipeline TTS dengan prefetch 3 kalimat sekaligus (urutan tetap) |
 | `server/overrides/audioRateController.py`, `sendAudioHandle.py` | Kirim audio 0,8 detik lebih awal (`CLOVA_AUDIO_LEAD_MS`) sebagai cadangan jaringan |

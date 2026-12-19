@@ -44,8 +44,10 @@ selected_module:
 Intent:
   function_call:
     type: function_call
-    # Clova: only the device's own tools (volume, Bluetooth, media) plus the built-in exit intent.
-    functions: []
+    # Clova: alat bawaan perangkat (volume, Bluetooth, media) + putar murottal/podcast (clova_audio.py).
+    functions:
+      - play_audio
+      - stop_audio
 
 ASR:
   OpenaiASR:
