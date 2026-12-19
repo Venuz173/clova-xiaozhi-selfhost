@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from email.utils import parsedate_to_datetime
 from html import unescape
 from typing import TYPE_CHECKING
 
@@ -64,8 +65,10 @@ play_audio_desc = {
             "dan ceramah yang tersedia sebagai podcast). Pakai saat pengguna minta diputarkan murottal, "
             "bacaan surat, ngaji, kajian, ceramah, atau podcast. Contoh: 'putar surat Al-Mulk' "
             "(kind=murottal, surah=67), 'putar Yasin suara Sudais' (murottal, 36, reciter=Sudais), "
-            "'putar kajian Ustadz Adi Hidayat' (kind=podcast, query='Adi Hidayat'), 'putar podcast Rodja "
-            "tentang sabar' (podcast, query='Rodja', episode='sabar'). Tidak bisa memutar YouTube."
+            "'putar kajian Ustadz Firanda' (kind=podcast, query='Firanda Andirja'), 'putar kajian Ustadz "
+            "Syafiq tentang sabar' (podcast, query='Syafiq Riza Basalamah', episode='sabar'), 'putar Radio "
+            "Rodja' (podcast, query='Rodja'), 'putar kajian' tanpa nama (podcast, query kosong). Tidak bisa "
+            "memutar YouTube."
         ),
         "parameters": {
             "type": "object",
@@ -73,7 +76,7 @@ play_audio_desc = {
                 "kind": {"type": "string", "enum": ["murottal", "podcast"]},
                 "surah": {"type": "integer", "description": "Nomor surat 1 sampai 114, untuk murottal."},
                 "reciter": {"type": "string", "description": "Nama qari bila disebut, misalnya Alafasi, Sudais, Minshawi, Husary, Ghamdi."},
-                "query": {"type": "string", "description": "Nama podcast, ustadz, atau topik untuk mencari podcast."},
+                "query": {"type": "string", "description": "Nama ustadz atau nama podcast saja (topik masuk ke episode). Kosongkan bila tidak disebut."},
                 "episode": {"type": "string", "description": "Judul atau topik episode bila disebut; kosongkan untuk episode terbaru."},
             },
             "required": ["kind"],
@@ -152,6 +155,97 @@ def find_recitation(surah, reciter=None):
     return f"{server}{surah:03d}.mp3", name
 
 
+# Preferred sources, searched before Apple Podcasts. The listener follows kajian sunnah: Ustadz Firanda
+# Andirja, Khalid Basalamah, Syafiq Riza Basalamah and the other teachers heard on Radio Rodja. Most
+# episode titles carry the teacher's name; a feed whose titles do not gives it as `author`.
+FAVORITE_FEEDS = [
+    {"name": "Kumpulan Dakwah Sunnah", "url": "https://anchor.fm/s/dfe55008/podcast/rss"},
+    {"name": "Khutbah dan Kajian Pilihan", "url": "https://anchor.fm/s/3c5ec004/podcast/rss"},
+    {"name": "Podcast Dakwah Sunnah", "url": "https://anchor.fm/s/dc5438dc/podcast/rss"},
+    {"name": "Firanda Andirja Official", "url": "https://anchor.fm/s/2e8effac/podcast/rss", "author": "Firanda Andirja"},
+    {"name": "Kajian Ustadz Khalid Basalamah", "url": "https://anchor.fm/s/f01c55c/podcast/rss", "author": "Khalid Basalamah"},
+    {"name": "Radio Rodja 756 AM", "url": "https://www.radiorodja.com/feed/podcast/", "author": "Radio Rodja"},
+]
+# What "putar kajian" with no name plays: the newest episode by one of these.
+FAVORITE_TEACHERS = ["Firanda Andirja", "Khalid Basalamah", "Syafiq Riza Basalamah", "Radio Rodja"]
+FEED_TTL = 6 * 3600
+_pool = {"at": 0.0, "items": []}
+_pool_lock = threading.Lock()
+
+
+def _parse_feed(xml):
+    """[(title, url, unix time)] of a podcast RSS document."""
+    out = []
+    for it in re.findall(r"<item\b.*?</item>", xml, re.S):
+        e = re.search(r"<enclosure[^>]*\burl=\"([^\"]+)\"", it)
+        if not e:
+            continue
+        t = re.search(r"<title>(.*?)</title>", it, re.S)
+        title = unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", t.group(1) if t else "")).strip()
+        d = re.search(r"<pubDate>(.*?)</pubDate>", it, re.S)
+        try:
+            when = parsedate_to_datetime(d.group(1).strip()).timestamp() if d else 0.0
+        except (TypeError, ValueError):
+            when = 0.0
+        out.append((title, unescape(e.group(1)), when))
+    return out
+
+
+def _favorite_items():
+    """Every episode of the preferred feeds as dicts, cached for FEED_TTL. A feed that fails keeps
+    its previous episodes rather than dropping out of the pool."""
+    with _pool_lock:
+        if _pool["items"] and time.time() - _pool["at"] < FEED_TTL:
+            return _pool["items"]
+        old = {}
+        for i in _pool["items"]:
+            old.setdefault(i["feed"], []).append(i)
+        items = []
+        for f in FAVORITE_FEEDS:
+            try:
+                eps = _parse_feed(_get(f["url"], timeout=60).decode("utf-8", "ignore"))
+                items += [{"feed": f["name"], "title": t, "url": u, "when": w,
+                           "match": f"{t} {f.get('author', '')} {f['name']}"} for t, u, w in eps]
+            except Exception as e:
+                logger.bind(tag=TAG).warning(f"favorite feed {f['name']}: {e}")
+                items += old.get(f["name"], [])
+        _pool.update(at=time.time(), items=items)
+        logger.bind(tag=TAG).info(f"favorite feeds: {len(items)} episodes")
+        return items
+
+
+def find_favorite(query, episode=None):
+    """(url, feed name, episode title) from the preferred feeds, or (None, None, None) when the request
+    names someone they do not carry. An empty query means any of FAVORITE_TEACHERS."""
+    items = _favorite_items()
+    names = [query] if (query or "").strip() else FAVORITE_TEACHERS
+    hits = []
+    for name in names:
+        words = [w for w in _norm_words(name) if w not in STOPWORDS]
+        if not words:
+            continue
+        hits += [i for i in items if all(w in _norm_words(i["match"]) for w in words)]
+    if not hits:
+        return None, None, None
+    pick = max(hits, key=lambda i: i["when"])
+    topic = set(_norm_words(episode)) - STOPWORDS if episode else set()
+    if topic:
+        best = max(hits, key=lambda i: (len(topic & set(_norm_words(i["title"]))), i["when"]))
+        if topic & set(_norm_words(best["title"])):
+            pick = best
+    return pick["url"], pick["feed"], pick["title"]
+
+
+def _warm_pool():
+    try:
+        _favorite_items()
+    except Exception as e:
+        logger.bind(tag=TAG).warning(f"favorite feeds warm-up: {e}")
+
+
+threading.Thread(target=_warm_pool, name="clova-audio-feeds", daemon=True).start()
+
+
 def find_episode(query, episode=None):
     """(url, podcast title, episode title) from Apple Podcasts search and the show's RSS feed."""
     q = urllib.parse.quote(query)
@@ -160,50 +254,58 @@ def find_episode(query, episode=None):
     # show that merely mentions him beside someone else), keeping Apple's order for ties.
     wanted = set(_norm_words(query)) - STOPWORDS
     def rank(item):
+        # The show's own name counts first: a one-episode personal podcast whose uploader shares the
+        # teacher's name must not win over the teacher's show.
         i, show = item
-        name = f"{show.get('collectionName', '')} {show.get('artistName', '')}"
-        words = set(_norm_words(name))
-        return (-len(wanted & words), len(words - wanted), i)
+        title = set(_norm_words(show.get("collectionName", "")))
+        artist = set(_norm_words(show.get("artistName", "")))
+        return (-len(wanted & title), -len(wanted & artist), len(title - wanted), i)
     for _, show in sorted(enumerate(results), key=rank):
         feed = show.get("feedUrl")
         if not feed:
             continue
         try:
-            xml = _get(feed, timeout=25).decode("utf-8", "ignore")
+            items = _parse_feed(_get(feed, timeout=25).decode("utf-8", "ignore"))
         except Exception as e:
             logger.bind(tag=TAG).warning(f"feed {feed}: {e}")
             continue
-        items = []
-        for it in re.findall(r"<item\b.*?</item>", xml, re.S)[:200]:
-            t = re.search(r"<title>(.*?)</title>", it, re.S)
-            e = re.search(r"<enclosure[^>]*\burl=\"([^\"]+)\"", it)
-            if e:
-                title = unescape(re.sub(r"<!\[CDATA\[|\]\]>", "", t.group(1) if t else "")).strip()
-                items.append((title, unescape(e.group(1))))
         if not items:
             continue
-        pick = items[0]
-        if episode:
-            words = set(_norm_words(episode))
-            scored = [(len(words & set(_norm_words(t))), -i, (t, u)) for i, (t, u) in enumerate(items)]
-            best = max(scored)
-            if best[0] > 0:
-                pick = best[2]
+        pick = max(items, key=lambda i: i[2])  # some feeds list their oldest episode first
+        topic = set(_norm_words(episode)) - STOPWORDS if episode else set()
+        if topic:
+            best = max(items, key=lambda i: (len(topic & set(_norm_words(i[0]))), i[2]))
+            if topic & set(_norm_words(best[0])):
+                pick = best
         return pick[1], show.get("collectionName", query), pick[0]
     return None, None, None
 
 
-STOPWORDS = {"ustadz", "ustad", "ust", "kajian", "podcast", "ceramah", "official", "channel", "audio", "dan", "the"}
+STOPWORDS = {"ustadz", "ustad", "ust", "ustaz", "kajian", "podcast", "ceramah", "official", "channel", "audio", "dan", "the",
+             "tentang", "radio", "syaikh", "syekh"}
 
 
 def _norm_words(s):
     return [w for w in re.findall(r"[a-z0-9]+", (s or "").lower()) if len(w) > 2]
 
 
+_DEGREES = re.compile(
+    r",?\s*\b(?:Dr|Lc|MA|M\.A|M\.Ag|M\.Pd|M\.Si|ST|S\.T|BA|B\.A|SE|S\.Ag|S\.Pd|Ph\.?D|Hafizhahullah|Hafidzahullah)\b\.?",
+    re.IGNORECASE)
+
+
 def _spoken(text, limit=80):
-    """A title safe to read aloud: no symbols or brackets, cut at a word boundary."""
-    text = re.sub(r"[\[\]\(\)\{\}|#*_~\"<>]", " ", text or "")
-    text = re.sub(r"\s+", " ", text).strip()
+    """A title safe to read aloud: no episode number, academic degrees or symbols, "Ust." read as
+    Ustadz, cut at a word boundary."""
+    text = re.sub(r"^\s*(?:eps?\.?\s*)?\d+\s*[-.:)]\s*", "", text or "", flags=re.IGNORECASE)
+    text = re.sub(r"\bUst\b\.?", "Ustadz", text)
+    text = _DEGREES.sub("", text)
+    text = re.sub(r"(Ustadz\s+)+", "Ustadz ", text)
+    text = re.sub(r"\s+-\s+", ", ", text)
+    text = re.sub(r"[\[\]\(\)\{\}|#*_~\"<>]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip(" ,.")
+    parts = [p.strip() for p in text.split(", ")]
+    text = ", ".join(p for i, p in enumerate(parts) if p and p not in parts[:i])  # name said once
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0]
 
 
@@ -226,12 +328,15 @@ def _resolve(kind, surah, reciter, query, episode):
         if not url:
             return "Maaf, murottal surat itu belum bisa diputar.", None, None
         return f"Baik, saya putarkan surat {SURAH_NAMES[n - 1]}, dibacakan {name}.", f"quran:{n}", url
-    if not (query or "").strip():
-        return "Podcast atau kajian siapa yang mau diputar?", None, None
-    url, show, title = find_episode(query.strip(), episode)
+    url, show, title = find_favorite(query, episode)
+    if not url and (query or "").strip():
+        url, show, title = find_episode(query.strip(), episode)
     if not url:
-        return f"Maaf, saya tidak menemukan podcast {query}.", None, None
-    return f"Baik, saya putarkan {_spoken(show, 50)}, episode {_spoken(title)}.", f"podcast:{url[-60:]}", url
+        return f"Maaf, saya tidak menemukan kajian {query}.", None, None
+    said = _spoken(title, 110)
+    if "rodja" in (show or "").lower() and "rodja" not in said.lower():
+        said = f"kajian Radio Rodja, {said}"
+    return f"Baik, saya putarkan {said}.", f"podcast:{url[-60:]}", url
 
 
 @register_function("play_audio", play_audio_desc, ToolType.SYSTEM_CTL)
