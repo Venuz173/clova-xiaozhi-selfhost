@@ -1,0 +1,10 @@
+# Real config holds API keys and the secret path
+server/data-config.yaml
+server/.secret-path
+server/server/
+server/tmp/
+backups-*
+*.key
+*.pem
+__pycache__/
+*.pyc

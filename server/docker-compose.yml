@@ -1,0 +1,30 @@
+services:
+  xiaozhi-server:
+    build: .
+    image: xiaozhi-s20fe:local
+    container_name: xiaozhi-s20fe
+    environment:
+      - TZ=Asia/Jakarta
+      - CLOVA_AUDIO_LEAD_MS=800
+      - OPUS_BITRATE=32000
+    restart: unless-stopped
+    # Hanya localhost. Jangan buka port 8000/8003 ke internet; akses lewat nginx.
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8003:8003"
+    volumes:
+      - ./data-config.yaml:/opt/xiaozhi-server/data/.config.yaml:ro
+      - ./clova-template.txt:/opt/xiaozhi-server/data/clova-template.txt:ro
+      - ./overrides/openai.py:/opt/xiaozhi-server/core/providers/llm/openai/openai.py:ro
+      - ./overrides/base.py:/opt/xiaozhi-server/core/providers/tts/base.py:ro
+      - ./overrides/edge_trim.py:/opt/xiaozhi-server/core/providers/tts/edge.py:ro
+      - ./overrides/audioRateController.py:/opt/xiaozhi-server/core/utils/audioRateController.py:ro
+      - ./overrides/sendAudioHandle.py:/opt/xiaozhi-server/core/handle/sendAudioHandle.py:ro
+      - ./overrides/helloHandle.py:/opt/xiaozhi-server/core/handle/helloHandle.py:ro
+    mem_limit: 3g
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
