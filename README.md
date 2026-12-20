@@ -108,13 +108,14 @@ Port server hanya terbuka di localhost. nginx memakai **path rahasia** dan **all
 ## 🧭 Arsitektur
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph rumah["🏠 Rumah"]
         C["🔈 Clova ON+<br/>wake word 'Alexa'<br/>+ cron dzikir"]
     end
     subgraph vps["☁️ VPS"]
         N["🛡️ nginx<br/>path rahasia<br/>+ allowlist Device-Id"]
         subgraph docker["🐳 xiaozhi-server (localhost)"]
+            direction LR
             V["VAD<br/>SileroVAD"] --> A["ASR<br/>gpt-4o-mini-transcribe"]
             A --> L["LLM<br/>OpenAI · function_call"]
             L --> T["TTS<br/>Edge · Brian −25%"]
@@ -122,6 +123,7 @@ flowchart LR
         end
     end
     subgraph src["🌐 Sumber audio"]
+        direction LR
         Q["mp3quran.net"]
         R["Feed kajian RSS<br/>+ Apple Podcasts"]
     end
