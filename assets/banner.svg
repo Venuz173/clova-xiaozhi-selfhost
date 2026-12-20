@@ -44,7 +44,7 @@
       <rect x="560" y="208" width="128" height="40" rx="20" fill="#ffffff" fill-opacity="0.12"/>
       <text x="624" y="235" text-anchor="middle">Kajian</text>
       <rect x="700" y="208" width="190" height="40" rx="20" fill="#ffffff" fill-opacity="0.12"/>
-      <text x="795" y="235" text-anchor="middle">Dzikir terjadwal</text>
+      <text x="795" y="235" text-anchor="middle">Pengingat sholat</text>
       <rect x="902" y="208" width="150" height="40" rx="20" fill="#ffffff" fill-opacity="0.12"/>
       <text x="977" y="235" text-anchor="middle">Cerita anak</text>
     </g>

@@ -7,6 +7,12 @@ services:
       - TZ=Asia/Jakarta
       - CLOVA_AUDIO_LEAD_MS=800
       - OPUS_BITRATE=32000
+      # Lokasi jadwal sholat Kemenag: "PROVINSI|KAB/KOTA". Per perangkat (MAC) lewat CLOVA_LOCATIONS.
+      - CLOVA_LOCATION=JAWA BARAT|KOTA BANDUNG
+      - 'CLOVA_LOCATIONS={}'
+      # auto (kalender Hijriah), on, off, atau tanggal isbat "2027-02-08:2027-03-09"
+      - CLOVA_RAMADHAN=auto
+      - CLOVA_SAHUR_MINUTES=45
     restart: unless-stopped
     # Hanya localhost. Jangan buka port 8000/8003 ke internet; akses lewat nginx.
     ports:
@@ -22,6 +28,8 @@ services:
       - ./overrides/sendAudioHandle.py:/opt/xiaozhi-server/core/handle/sendAudioHandle.py:ro
       - ./overrides/helloHandle.py:/opt/xiaozhi-server/core/handle/helloHandle.py:ro
       - ./overrides/clova_audio.py:/opt/xiaozhi-server/plugins_func/functions/clova_audio.py:ro
+      - ./overrides/clova_prayer.py:/opt/xiaozhi-server/plugins_func/functions/clova_prayer.py:ro
+      - ./overrides/http_server.py:/opt/xiaozhi-server/core/http_server.py:ro
     mem_limit: 3g
     cpus: 1.5
     logging:

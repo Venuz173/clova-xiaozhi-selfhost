@@ -9,6 +9,7 @@
   <img alt="TTS" src="https://img.shields.io/badge/TTS-Edge%20(gratis)-0078D4">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white">
   <img alt="Bahasa" src="https://img.shields.io/badge/bahasa-Indonesia-red">
+  <img alt="Jadwal" src="https://img.shields.io/badge/jadwal%20sholat-Kemenag-1b7f3b">
   <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-MIT-yellow">
 </p>
 
@@ -47,8 +48,8 @@ Feed favorit dicari lebih dulu (**±9.000 episode**): Ustadz Firanda Andirja, Kh
 <tr>
 <td valign="top">
 
-### 🌅 Dzikir pagi & petang terjadwal
-Pukul **06.00** dan **17.00 WIB**, Clova "menekan" tombol Action sendiri lewat cron, lalu server langsung memutar dzikir, sekali sehari. Lihat [clova/clova-sched](clova/clova-sched/README.md).
+### 🕋 Pengingat sholat & Ramadhan
+Masuk waktu **Subuh, Dzuhur, Ashar, Maghrib, Isya**, Clova langsung mengingatkan sesuai **jadwal Kemenag** di lokasi masing-masing (WIB/WITA/WIT). Saat **Ramadhan**: panggilan **sahur** 45 menit sebelum imsak, pengumuman **imsak**, dan **waktunya berbuka** saat Maghrib. Hari Jumat ada ajakan sholat Jumat. Ditambah **dzikir pagi (06.00) & petang (17.00)**.
 
 </td>
 <td valign="top">
@@ -100,6 +101,7 @@ Port server hanya terbuka di localhost. nginx memakai **path rahasia** dan **all
 | *"Alexa"* lalu bertanya, saat audio diputar | Audio dijeda, Clova menjawab, lalu audio lanjut |
 | *"Alexa, berhenti"* | Audio dihentikan |
 | *"Alexa, kecilkan volume"* / *"nyalakan Bluetooth"* | Alat bawaan Clova dijalankan |
+| *"Alexa, jadwal sholat hari ini"* | Imsak (saat Ramadhan) dan lima waktu untuk lokasi speaker |
 | *"Alexa, ceritakan kisah Nabi Yunus"* | Cerita anak sekitar 5 menit |
 
 > [!NOTE]
@@ -160,21 +162,33 @@ sequenceDiagram
 
 </details>
 
-<details>
-<summary><b>🌅 Alur dzikir terjadwal</b></summary>
+<details open>
+<summary><b>🕋 Alur pengingat sholat, sahur & imsak</b></summary>
 
 ```mermaid
 sequenceDiagram
-    participant K as ⏰ crond di Clova
+    participant K as ⏰ crond di Clova<br/>(tiap menit)
     participant C as 🔈 Clova
     participant S as 🐳 Server
-    Note over K: 06.00 / 17.00 WIB<br/>(23.00 / 10.00 UTC)
-    K->>C: tulis event tombol 114 ke /dev/input/event0
+    participant G as 🏛️ Kemenag
+    S->>G: jadwal sebulan untuk lokasi (cache)
+    K->>S: 2×/jam: GET /clova/schedule (jam UTC 24 jam ke depan)
+    S-->>K: 20:52 · 21:37 · 21:47 · 04:51 · …
+    Note over K: menit sekarang ada di daftar?
+    K->>C: tekan tombol Action (event 114)
     C->>S: buka sesi (hello)
-    S->>S: on_hello: ada jadwal & belum diputar hari ini?
-    S-->>C: "Assalamu'alaikum. Waktunya dzikir pagi."
-    S-->>C: stream dzikir (±17 menit)
+    S->>S: on_hello: pengingat mana yang jatuh waktu?
+    S-->>C: "Sahur, sahur. Waktu imsak hari ini pukul 4 tepat…"
 ```
+
+| Waktu | Isi pengingat | Kapan |
+|---|---|---|
+| 🌙 Sahur | *"Sahur, sahur. Waktu imsak hari ini pukul …"* | Ramadhan, 45 menit sebelum imsak |
+| ⏳ Imsak | *"Waktu imsak telah tiba … Waktu Subuh pukul …"* | Ramadhan |
+| 🕋 Lima waktu | *"Sudah masuk waktu sholat … untuk wilayah …"* | Setiap hari |
+| 🕌 Dzuhur Jumat | *"… Hari ini hari Jumat, mari bersegera ke masjid"* | Jumat |
+| 🍽️ Maghrib | *"… Waktunya berbuka puasa. Jangan lupa membaca doa berbuka."* | Ramadhan |
+| 🌅 Dzikir | Rekaman dzikir pagi / petang | 06.00 & 17.00 |
 
 </details>
 
@@ -200,7 +214,8 @@ sequenceDiagram
    nginx -t && systemctl reload nginx
    ```
 7. Di installer Clova, isi OTA URL `http://IP_VPS/PATH_RAHASIA/ota/`.
-8. *(Opsional)* Pasang jadwal dzikir di Clova sesuai [clova/clova-sched](clova/clova-sched/README.md).
+8. Atur lokasi jadwal sholat di `docker-compose.yml`: `CLOVA_LOCATION=PROVINSI|KAB/KOTA` (nama persis seperti di situs Kemenag), atau per perangkat lewat `CLOVA_LOCATIONS`.
+9. *(Opsional)* Pasang pengingat terjadwal di Clova sesuai [clova/clova-sched](clova/clova-sched/README.md), dan tambahkan blok `/clova/schedule` dari `nginx/xiaozhi.conf`.
 
 </details>
 
@@ -247,14 +262,16 @@ clova-xiaozhi-selfhost/
 │   ├── data-config.example.yaml  # contoh config, API key & alamat dikosongkan
 │   ├── clova-template.txt        # template prompt sistem (pengganti versi bahasa Cina)
 │   └── overrides/
-│       ├── clova_audio.py        # 🎵 murottal, kajian, dzikir terjadwal
+│       ├── clova_audio.py        # 🎵 murottal, kajian, pengingat terjadwal
+│       ├── clova_prayer.py       # 🕋 jadwal Kemenag, Ramadhan, sahur & imsak
+│       ├── http_server.py        # endpoint /clova/schedule untuk cron Clova
 │       ├── edge_trim.py          # 🗣️ Edge TTS: pangkas hening, lafal Allah, rate
 │       ├── openai.py             # ⚡ matikan reasoning
 │       ├── base.py               # prefetch TTS 3 kalimat
 │       ├── helloHandle.py        # downlink 24 kHz + pemicu jadwal
 │       ├── audioRateController.py
 │       └── sendAudioHandle.py    # kirim audio 0,8 detik lebih awal
-├── clova/clova-sched/            # ⏰ cron + penekan tombol Action di Clova
+├── clova/clova-sched/            # ⏰ cron tiap menit + penekan tombol Action di Clova
 ├── nginx/                        # 🛡️ path rahasia + allowlist Device-Id
 ├── prompt/clova-prompt-id.txt    # 📝 prompt Indonesia + mode cerita
 └── diagnostics/                  # 🩺 monitor buffer audio, uji latensi & panjang cerita
@@ -272,6 +289,7 @@ clova-xiaozhi-selfhost/
 
 - [xinnan-tech/xiaozhi-esp32-server](https://github.com/xinnan-tech/xiaozhi-esp32-server): server Xiaozhi.
 - [bapul-droid/clova-genius](https://github.com/bapul-droid/clova-genius): firmware Clova Xiaozhi Edition.
+- [Bimas Islam Kemenag](https://bimasislam.kemenag.go.id/jadwal-sholat): jadwal sholat. Ide awal dari [api-jadwal-shalat-kemenag](https://github.com/Venuz173/api-jadwal-shalat-kemenag); endpoint lamanya sudah diganti Kemenag, jadi `clova_prayer.py` memakai API `/api/sihat` yang baru.
 - [mp3quran.net](https://mp3quran.net) dan para pengelola feed kajian sunnah.
 
 ## 📄 Lisensi

@@ -48,6 +48,7 @@ Intent:
     functions:
       - play_audio
       - stop_audio
+      - prayer_times
 
 ASR:
   OpenaiASR:

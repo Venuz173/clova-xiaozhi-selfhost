@@ -391,51 +391,102 @@ SCHEDULE_STATE = os.path.join("tmp", "clova_schedule_done.json")
 _sched_lock = threading.Lock()
 
 
-def _due_slot(now=None):
-    """The slot whose window holds `now` and that has not played today, marked as played; or None."""
-    now = now or datetime.datetime.now()
-    for slot in SCHEDULE:
-        h, m = map(int, slot["start"].split(":"))
-        start = now.replace(hour=h, minute=m, second=0, microsecond=0)
-        if not start <= now < start + datetime.timedelta(minutes=slot["window_min"]):
-            continue
-        mark = f"{now.date().isoformat()}:{slot['key']}"
-        with _sched_lock:
-            try:
-                done = json.load(open(SCHEDULE_STATE, encoding="utf-8"))
-            except (OSError, ValueError):
-                done = []
-            if mark in done:
-                return None
-            done = (done + [mark])[-20:]
-            try:
-                with open(SCHEDULE_STATE, "w", encoding="utf-8") as f:
-                    json.dump(done, f)
-            except OSError as e:
-                logger.bind(tag=TAG).warning(f"schedule state: {e}")
-        return slot
-    return None
+def _claim(mark):
+    """True the first time `mark` is claimed (one reminder per day and slot), recorded on disk so a
+    restart in the middle of a window does not repeat it."""
+    with _sched_lock:
+        try:
+            done = json.load(open(SCHEDULE_STATE, encoding="utf-8"))
+        except (OSError, ValueError):
+            done = []
+        if mark in done:
+            return False
+        done = (done + [mark])[-60:]
+        try:
+            with open(SCHEDULE_STATE, "w", encoding="utf-8") as f:
+                json.dump(done, f)
+        except OSError as e:
+            logger.bind(tag=TAG).warning(f"schedule state: {e}")
+        return True
+
+
+def _speak(conn, text):
+    """Say one announcement as a complete turn of its own."""
+    conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.MIDDLE,
+                                              content_type=ContentType.TEXT, content_detail=text))
+    conn.tts.store_tts_text(conn.sentence_id, text)
+    conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.LAST,
+                                              content_type=ContentType.ACTION))
 
 
 async def on_hello(conn):
-    """Called after the welcome of every connection: plays a due scheduled recording."""
-    slot = _due_slot()
-    if not slot:
+    """Called after the welcome of every connection: a connection inside a reminder's window (prayer
+    time, sahur, imsak, dzikir) hears it at once, once per day."""
+    from plugins_func.functions import clova_prayer
+    try:
+        ev, day = await asyncio.to_thread(clova_prayer.due_event, getattr(conn, "device_id", None), SCHEDULE)
+    except Exception as e:
+        logger.bind(tag=TAG).error(f"schedule lookup: {e}")
+        return
+    if not ev or not _claim(f"{getattr(conn, 'device_id', '')}:{day.isoformat()}:{ev['key']}"):
         return
     for _ in range(50):  # the TTS of a new connection comes up a moment after hello
         if getattr(conn, "tts", None):
             break
         await asyncio.sleep(0.1)
     else:
-        logger.bind(tag=TAG).warning("scheduled dzikir: no TTS on this connection")
+        logger.bind(tag=TAG).warning("scheduled reminder: no TTS on this connection")
         return
     await asyncio.sleep(0.5)
-    logger.bind(tag=TAG).info(f"scheduled dzikir {slot['key']} -> {slot['url']}")
+    logger.bind(tag=TAG).info(f"scheduled {ev['key']}: {ev.get('url') or ev['announce'][:60]}")
     conn.client_abort = False
     conn.sentence_id = uuid.uuid4().hex
     conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.FIRST,
                                               content_type=ContentType.ACTION))
     try:
-        await _start(conn, slot["announce"], f"dzikir:{slot['key']}", slot["url"])
+        if ev.get("url"):
+            await _start(conn, ev["announce"], f"jadwal:{ev['key']}", ev["url"])
+        else:
+            _speak(conn, ev["announce"])
     except Exception as e:
-        logger.bind(tag=TAG).error(f"scheduled dzikir: {e}")
+        logger.bind(tag=TAG).error(f"scheduled {ev['key']}: {e}")
+
+
+async def http_schedule(request):
+    """GET /clova/schedule?mac=..: the UTC minutes ("HH:MM", one per line) at which the speaker
+    presses its Action button over the next day and a half. Served to Clova's cron script."""
+    from aiohttp import web
+    from plugins_func.functions import clova_prayer
+    mac = request.query.get("mac") or request.headers.get("Device-Id", "")
+    try:
+        lines = await asyncio.to_thread(clova_prayer.schedule_lines, mac, SCHEDULE)
+    except Exception as e:
+        logger.bind(tag=TAG).error(f"http schedule: {e}")
+        return web.Response(status=503, text="error\n")
+    return web.Response(text="".join(f"{t}\n" for t in lines), content_type="text/plain")
+
+
+prayer_desc = {
+    "type": "function",
+    "function": {
+        "name": "prayer_times",
+        "description": (
+            "Bacakan jadwal sholat hari ini (dan imsak saat Ramadhan) untuk lokasi speaker ini, dari "
+            "jadwal Kemenag. Pakai saat ditanya jadwal sholat, jam berapa adzan, kapan maghrib, kapan "
+            "imsak, kapan berbuka."
+        ),
+        "parameters": {"type": "object", "properties": {}},
+    },
+}
+
+
+@register_function("prayer_times", prayer_desc, ToolType.SYSTEM_CTL)
+def prayer_times(conn: "ConnectionHandler"):
+    from plugins_func.functions import clova_prayer
+    try:
+        text = clova_prayer.today_summary(getattr(conn, "device_id", None))
+    except Exception as e:
+        logger.bind(tag=TAG).error(f"prayer_times: {e}")
+        text = None
+    return ActionResponse(action=Action.RESPONSE,
+                          response=text or "Maaf, jadwal sholat belum tersedia. Lokasi speaker belum diatur.")
