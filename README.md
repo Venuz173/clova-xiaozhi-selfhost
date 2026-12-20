@@ -60,6 +60,14 @@ Kisah nabi, sahabat, dan hikmah sekitar **5 menit** (~90 kalimat pendek dalam 6 
 </td>
 </tr>
 <tr>
+<td colspan="2" valign="top">
+
+### 👨‍👩‍👧‍👦 Agenda keluarga & Google Calendar
+Rutinitas harian per jenis hari (hari sekolah, Jum'at, Sabtu, Minggu) di satu file JSON, dengan jam tetap atau **relatif waktu sholat** (`maghrib+15`). Clova membacakan **ringkasan pagi** dan **agenda besok** pukul 21.00, lalu mengingatkan tiap kegiatan: bangun, berangkat sekolah, PR, olahraga, mengaji, membaca buku, jatah main game, dan tidur. Acara **Google Calendar** (lewat alamat rahasia iCal) ikut dibacakan dan diingatkan 15 menit sebelumnya, kecuali rapat di jam kerja. Saat **libur nasional** (kalender Google) atau acara seharian berjudul "libur", hari kerja memakai rutinitas akhir pekan.
+
+</td>
+</tr>
+<tr>
 <td valign="top">
 
 ### 🔊 Kontrol perangkat
@@ -102,6 +110,7 @@ Port server hanya terbuka di localhost. nginx memakai **path rahasia** dan **all
 | *"Alexa, berhenti"* | Audio dihentikan |
 | *"Alexa, kecilkan volume"* / *"nyalakan Bluetooth"* | Alat bawaan Clova dijalankan |
 | *"Alexa, jadwal sholat hari ini"* | Imsak (saat Ramadhan) dan lima waktu untuk lokasi speaker |
+| *"Alexa, agenda hari ini apa?"* / *"…agenda besok"* | Rutinitas keluarga + acara Google Calendar |
 | *"Alexa, ceritakan kisah Nabi Yunus"* | Cerita anak sekitar 5 menit |
 
 > [!NOTE]
@@ -215,7 +224,8 @@ sequenceDiagram
    ```
 7. Di installer Clova, isi OTA URL `http://IP_VPS/PATH_RAHASIA/ota/`.
 8. Atur lokasi jadwal sholat di `docker-compose.yml`: `CLOVA_LOCATION=PROVINSI|KAB/KOTA` (nama persis seperti di situs Kemenag), atau per perangkat lewat `CLOVA_LOCATIONS`.
-9. *(Opsional)* Pasang pengingat terjadwal di Clova sesuai [clova/clova-sched](clova/clova-sched/README.md), dan tambahkan blok `/clova/schedule` dari `nginx/xiaozhi.conf`.
+9. *(Opsional)* Agenda keluarga: salin `server/clova-agenda.example.json` ke `server/clova-data/agenda.json` dan sesuaikan. Untuk Google Calendar, simpan **alamat rahasia dalam format iCal** (Setelan kalender → Integrasikan kalender) ke `server/clova-data/ical.url`, satu URL per baris. Folder itu sebaiknya `chmod 750` dengan grup 10001 (pengguna container); jangan di-commit.
+10. *(Opsional)* Pasang pengingat terjadwal di Clova sesuai [clova/clova-sched](clova/clova-sched/README.md), dan tambahkan blok `/clova/schedule` dari `nginx/xiaozhi.conf`.
 
 </details>
 
@@ -261,9 +271,11 @@ clova-xiaozhi-selfhost/
 │   ├── Dockerfile
 │   ├── data-config.example.yaml  # contoh config, API key & alamat dikosongkan
 │   ├── clova-template.txt        # template prompt sistem (pengganti versi bahasa Cina)
+│   ├── clova-agenda.example.json # 📅 contoh rutinitas keluarga (salin ke clova-data/agenda.json)
 │   └── overrides/
 │       ├── clova_audio.py        # 🎵 murottal, kajian, pengingat terjadwal
 │       ├── clova_prayer.py       # 🕋 jadwal Kemenag, Ramadhan, sahur & imsak
+│       ├── clova_agenda.py       # 👨‍👩‍👧‍👦 agenda keluarga, Google Calendar (iCal), hari libur
 │       ├── http_server.py        # endpoint /clova/schedule untuk cron Clova
 │       ├── edge_trim.py          # 🗣️ Edge TTS: pangkas hening, lafal Allah, rate
 │       ├── openai.py             # ⚡ matikan reasoning

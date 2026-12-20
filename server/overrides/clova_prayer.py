@@ -214,21 +214,30 @@ def events_for(date, prov, kab):
     return out
 
 
-def due_event(device_id=None, extra=()):
-    """The reminder whose window holds the location's current time, or None. `extra` adds fixed
-    daily slots (the dzikir) given as dicts with "start" "HH:MM"."""
+def all_events(date, device_id=None, extra=()):
+    """Every reminder on this local date: prayer times (with sahur and imsak in Ramadan), the fixed
+    daily `extra` slots (dzikir, dicts with "start" "HH:MM") and the family agenda."""
     loc = location_for(device_id)
-    prov = loc[0] if loc else ""
-    now = local_now(prov) if loc else datetime.datetime.now()
-    candidates = list(events_for(now.date(), *loc)) if loc else []
+    evs = list(events_for(date, *loc)) if loc else []
     for slot in extra:
         c = dict(slot)
-        c["at"] = _at(now.date(), slot["start"])
-        candidates.append(c)
-    for ev in sorted(candidates, key=lambda e: e["at"]):
-        if ev["at"] <= now < ev["at"] + datetime.timedelta(minutes=ev.get("window_min", PRAYER_WINDOW_MIN)):
-            return ev, now.date()
-    return None, now.date()
+        c["at"] = _at(date, slot["start"])
+        evs.append(c)
+    try:
+        from plugins_func.functions import clova_agenda
+        evs += clova_agenda.events_for(date, device_id)
+    except Exception as e:
+        logger.bind(tag=TAG).error(f"agenda: {e}")
+    return sorted(evs, key=lambda e: e["at"])
+
+
+def due_events(device_id=None, extra=()):
+    """([reminders whose window holds the location's current time], local date)."""
+    loc = location_for(device_id)
+    now = local_now(loc[0]) if loc else datetime.datetime.now()
+    due = [ev for ev in all_events(now.date(), device_id, extra)
+           if ev["at"] <= now < ev["at"] + datetime.timedelta(minutes=ev.get("window_min", PRAYER_WINDOW_MIN))]
+    return due, now.date()
 
 
 def schedule_lines(device_id=None, extra=()):
@@ -239,9 +248,7 @@ def schedule_lines(device_id=None, extra=()):
     now = datetime.datetime.utcnow() + datetime.timedelta(hours=off)
     times = set()
     for day in (now.date(), now.date() + datetime.timedelta(days=1)):
-        evs = list(events_for(day, *loc)) if loc else []
-        evs += [{"at": _at(day, s["start"])} for s in extra]
-        for ev in evs:
+        for ev in all_events(day, device_id, extra):
             if now - datetime.timedelta(minutes=1) <= ev["at"] <= now + datetime.timedelta(hours=23, minutes=58):
                 times.add((ev["at"] - datetime.timedelta(hours=off)).strftime("%H:%M"))
     return sorted(times)

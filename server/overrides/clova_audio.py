@@ -421,14 +421,25 @@ def _speak(conn, text):
 
 async def on_hello(conn):
     """Called after the welcome of every connection: a connection inside a reminder's window (prayer
-    time, sahur, imsak, dzikir) hears it at once, once per day."""
+    time, sahur, imsak, dzikir, the family agenda) hears it at once, each once per day. Reminders
+    due in the same minute are said together; a recording (dzikir, murottal) plays after them."""
     from plugins_func.functions import clova_prayer
+    device = getattr(conn, "device_id", None) or ""
     try:
-        ev, day = await asyncio.to_thread(clova_prayer.due_event, getattr(conn, "device_id", None), SCHEDULE)
+        due, day = await asyncio.to_thread(clova_prayer.due_events, device, SCHEDULE)
+        due = [ev for ev in due if _claim(f"{device}:{day.isoformat()}:{ev['key']}")]
+        texts = []
+        for ev in due:
+            text = ev["announce"]
+            texts.append(await asyncio.to_thread(text) if callable(text) else text)
+        url = next((ev["url"] for ev in due if ev.get("url")), None)
+        surah = next((ev["surah"] for ev in due if ev.get("surah")), None)
+        if not url and surah:
+            url, _ = await asyncio.to_thread(find_recitation, surah)
     except Exception as e:
         logger.bind(tag=TAG).error(f"schedule lookup: {e}")
         return
-    if not ev or not _claim(f"{getattr(conn, 'device_id', '')}:{day.isoformat()}:{ev['key']}"):
+    if not due:
         return
     for _ in range(50):  # the TTS of a new connection comes up a moment after hello
         if getattr(conn, "tts", None):
@@ -438,18 +449,20 @@ async def on_hello(conn):
         logger.bind(tag=TAG).warning("scheduled reminder: no TTS on this connection")
         return
     await asyncio.sleep(0.5)
-    logger.bind(tag=TAG).info(f"scheduled {ev['key']}: {ev.get('url') or ev['announce'][:60]}")
+    keys = ",".join(ev["key"] for ev in due)
+    logger.bind(tag=TAG).info(f"scheduled {keys}" + (" + audio" if url else ""))
     conn.client_abort = False
     conn.sentence_id = uuid.uuid4().hex
     conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.FIRST,
                                               content_type=ContentType.ACTION))
     try:
-        if ev.get("url"):
-            await _start(conn, ev["announce"], f"jadwal:{ev['key']}", ev["url"])
+        text = " ".join(t for t in texts if t)
+        if url:
+            await _start(conn, text, f"jadwal:{keys}", url)
         else:
-            _speak(conn, ev["announce"])
+            _speak(conn, text)
     except Exception as e:
-        logger.bind(tag=TAG).error(f"scheduled {ev['key']}: {e}")
+        logger.bind(tag=TAG).error(f"scheduled {keys}: {e}")
 
 
 async def http_schedule(request):
@@ -490,3 +503,36 @@ def prayer_times(conn: "ConnectionHandler"):
         text = None
     return ActionResponse(action=Action.RESPONSE,
                           response=text or "Maaf, jadwal sholat belum tersedia. Lokasi speaker belum diatur.")
+
+
+agenda_desc = {
+    "type": "function",
+    "function": {
+        "name": "family_agenda",
+        "description": (
+            "Bacakan agenda keluarga (rutinitas harian dan acara Google Calendar) untuk hari ini atau "
+            "besok. Pakai saat ditanya agenda hari ini, jadwal hari ini, kegiatan besok, ada acara apa."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "day": {"type": "string", "enum": ["hari ini", "besok"], "description": "Hari yang ditanya"},
+            },
+        },
+    },
+}
+
+
+@register_function("family_agenda", agenda_desc, ToolType.SYSTEM_CTL)
+def family_agenda(conn: "ConnectionHandler", day: str = "hari ini"):
+    from plugins_func.functions import clova_agenda, clova_prayer
+    try:
+        loc = clova_prayer.location_for(getattr(conn, "device_id", None))
+        today = clova_prayer.local_now(loc[0]).date() if loc else datetime.date.today()
+        which = "besok" if "besok" in (day or "") else "hari ini"
+        date = today + datetime.timedelta(days=1) if which == "besok" else today
+        text = clova_agenda.summary(date, getattr(conn, "device_id", None), which)
+    except Exception as e:
+        logger.bind(tag=TAG).error(f"family_agenda: {e}")
+        text = "Maaf, agenda belum bisa dibacakan."
+    return ActionResponse(action=Action.RESPONSE, response=text)

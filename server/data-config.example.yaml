@@ -49,6 +49,7 @@ Intent:
       - play_audio
       - stop_audio
       - prayer_times
+      - family_agenda
 
 ASR:
   OpenaiASR:

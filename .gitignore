@@ -8,3 +8,5 @@ backups-*
 *.pem
 __pycache__/
 *.pyc
+# Family agenda and the secret Google Calendar address
+server/clova-data/
