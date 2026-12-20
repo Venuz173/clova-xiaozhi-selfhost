@@ -171,6 +171,13 @@ async def handleHelloMessage(conn: "ConnectionHandler", msg_json):
 
     await conn.websocket.send(json.dumps(conn.welcome_msg))
 
+    # Clova: a connection at a scheduled time (dzikir pagi/petang) starts its recording at once.
+    try:
+        from plugins_func.functions.clova_audio import on_hello
+        asyncio.create_task(on_hello(conn))
+    except Exception as e:
+        conn.logger.bind(tag=TAG).warning(f"clova schedule hook: {e}")
+
 
 async def checkWakeupWords(conn: "ConnectionHandler", text):
     enable_wakeup_words_response_cache = conn.config[

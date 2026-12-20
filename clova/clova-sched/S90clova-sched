@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts busybox crond for the scheduled Action presses (see /etc/crontabs/root).
+# Remove: rm /etc/init.d/S90clova-sched /etc/crontabs/root /usr/local/bin/clova-press-action.sh
+case "$1" in
+  start|"")
+    mkdir -p /etc/crontabs
+    pidof crond >/dev/null || crond -b -c /etc/crontabs -L /tmp/crond.log
+    ;;
+  stop)
+    killall crond 2>/dev/null
+    ;;
+  restart)
+    killall crond 2>/dev/null; sleep 1
+    crond -b -c /etc/crontabs -L /tmp/crond.log
+    ;;
+esac

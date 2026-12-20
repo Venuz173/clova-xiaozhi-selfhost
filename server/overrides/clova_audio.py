@@ -11,7 +11,10 @@ this VPS ("Sign in to confirm you're not a bot").
 """
 
 import asyncio
+import datetime
 import difflib
+import os
+import uuid
 import json
 import re
 import threading
@@ -25,6 +28,7 @@ from typing import TYPE_CHECKING
 from config.logger import setup_logging
 from plugins_func.register import register_function, ToolType, ActionResponse, Action
 from plugins_func.functions.play_youtube import _play_queue, _say
+from core.providers.tts.dto.dto import TTSMessageDTO, SentenceType, ContentType
 
 if TYPE_CHECKING:
     from core.connection import ConnectionHandler
@@ -370,3 +374,68 @@ def stop_audio(conn: "ConnectionHandler"):
         return ActionResponse(action=Action.RESPONSE, response="Tidak ada audio yang sedang diputar.")
     conn._yt_session = None
     return ActionResponse(action=Action.RESPONSE, response="Baik, saya hentikan.")
+
+
+# --- Scheduled dzikir -------------------------------------------------------------------------
+# The server cannot reach the speaker first: Clova connects only after the wake word or the Action
+# button. A cron job on Clova presses the Action button at these times (see clova/clova-sched); a
+# connection inside a slot's window plays its recording at once, once a day, instead of waiting
+# for speech. Times are WIB (the container runs with TZ=Asia/Jakarta).
+SCHEDULE = [
+    {"key": "pagi", "start": "06:00", "window_min": 10, "announce": "Assalamu'alaikum. Waktunya dzikir pagi.",
+     "url": "https://anchor.fm/s/b44f920/podcast/play/50736897/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2022-3-18%2F2cec0cfb-2893-d31c-bd26-9854cfc59ff6.mp3"},
+    {"key": "petang", "start": "17:00", "window_min": 10, "announce": "Assalamu'alaikum. Waktunya dzikir petang.",
+     "url": "https://anchor.fm/s/b44f920/podcast/play/50737493/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2022-3-18%2F1096f551-96c1-a554-89a6-114d8e773b75.mp3"},
+]
+SCHEDULE_STATE = os.path.join("tmp", "clova_schedule_done.json")
+_sched_lock = threading.Lock()
+
+
+def _due_slot(now=None):
+    """The slot whose window holds `now` and that has not played today, marked as played; or None."""
+    now = now or datetime.datetime.now()
+    for slot in SCHEDULE:
+        h, m = map(int, slot["start"].split(":"))
+        start = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if not start <= now < start + datetime.timedelta(minutes=slot["window_min"]):
+            continue
+        mark = f"{now.date().isoformat()}:{slot['key']}"
+        with _sched_lock:
+            try:
+                done = json.load(open(SCHEDULE_STATE, encoding="utf-8"))
+            except (OSError, ValueError):
+                done = []
+            if mark in done:
+                return None
+            done = (done + [mark])[-20:]
+            try:
+                with open(SCHEDULE_STATE, "w", encoding="utf-8") as f:
+                    json.dump(done, f)
+            except OSError as e:
+                logger.bind(tag=TAG).warning(f"schedule state: {e}")
+        return slot
+    return None
+
+
+async def on_hello(conn):
+    """Called after the welcome of every connection: plays a due scheduled recording."""
+    slot = _due_slot()
+    if not slot:
+        return
+    for _ in range(50):  # the TTS of a new connection comes up a moment after hello
+        if getattr(conn, "tts", None):
+            break
+        await asyncio.sleep(0.1)
+    else:
+        logger.bind(tag=TAG).warning("scheduled dzikir: no TTS on this connection")
+        return
+    await asyncio.sleep(0.5)
+    logger.bind(tag=TAG).info(f"scheduled dzikir {slot['key']} -> {slot['url']}")
+    conn.client_abort = False
+    conn.sentence_id = uuid.uuid4().hex
+    conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.FIRST,
+                                              content_type=ContentType.ACTION))
+    try:
+        await _start(conn, slot["announce"], f"dzikir:{slot['key']}", slot["url"])
+    except Exception as e:
+        logger.bind(tag=TAG).error(f"scheduled dzikir: {e}")

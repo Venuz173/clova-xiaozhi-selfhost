@@ -1,0 +1,3 @@
+# Clova clock runs on UTC. 23:00 UTC = 06:00 WIB (dzikir pagi), 10:00 UTC = 17:00 WIB (dzikir petang).
+0 23 * * * /usr/local/bin/clova-press-action.sh
+0 10 * * * /usr/local/bin/clova-press-action.sh
