@@ -14,6 +14,7 @@ Files, all optional (the bot stays off without a token):
   data/clova/telegram.json    {"izin": {"123456789": "Ayah"}, "jam_tenang": ["21:00", "04:30"]}
 """
 
+import asyncio
 import datetime
 import fcntl
 import json
@@ -22,9 +23,11 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import subprocess
 import uuid
 
 from config.logger import setup_logging
+from plugins_func.register import register_function, ToolType, ActionResponse, Action
 
 TAG = __name__
 logger = setup_logging()
@@ -339,6 +342,162 @@ def _loop():
             logger.bind(tag=TAG).warning(f"telegram sweep: {e}")
 
 
+# --- From the speaker to Telegram ------------------------------------------------------------------
+# "Kirim pesan ke Abi": the children's own voice goes to the parents' Telegram as a voice note, with
+# what the server heard as its caption. Said in one breath ("kirim pesan ke Abi, nanti beli roti"),
+# the utterance that asked is the message. Said alone, Clova answers "Silakan bicara" and the next
+# utterance is the message: it goes to Telegram instead of the AI.
+RECORD_WINDOW_S = 40
+
+
+def _recipients(to):
+    """[(chat id, name)] for "abi", "umma", "semua"/"keduanya" (everyone allowed)."""
+    names = _allowed()
+    want = (to or "").strip().lower()
+    if not want or want in ("semua", "keduanya", "semuanya", "all", "abi dan umma", "umma dan abi"):
+        return [(int(k), v) for k, v in names.items()]
+    return [(int(k), v) for k, v in names.items() if v.lower() in want or want in v.lower()]
+
+
+def _to_ogg(pcm):
+    """16 kHz mono PCM -> OGG Opus bytes (what Telegram plays as a voice note)."""
+    out = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "pipe:0",
+                          "-c:a", "libopus", "-b:a", "24k", "-f", "ogg", "pipe:1"],
+                         input=pcm, capture_output=True, timeout=30)
+    return out.stdout if out.returncode == 0 else b""
+
+
+def _send_voice(chat_id, ogg, caption):
+    token = _token()
+    boundary = uuid.uuid4().hex
+    parts = []
+    for name, value in (("chat_id", str(chat_id)), ("caption", caption)):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode())
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="voice"; filename="pesan.ogg"\r\n'
+                 f'Content-Type: audio/ogg\r\n\r\n'.encode() + ogg + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(f"{API}/bot{token}/sendVoice", data=b"".join(parts),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read().decode("utf-8")).get("ok")
+
+
+def send_from_speaker(to, pcm, text):
+    """Send one utterance to the named parents. Returns the names it reached."""
+    people = _recipients(to)
+    if not people or not _token():
+        return []
+    ogg = _to_ogg(pcm) if pcm else b""
+    caption = "🎙️ Pesan dari Clova di rumah" + (f":\n\"{text.strip()}\"" if text and text.strip() else "")
+    reached = []
+    for chat, name in people:
+        try:
+            ok = _send_voice(chat, ogg, caption) if len(ogg) > 1000 else bool(_call("sendMessage", chat_id=chat, text=caption))
+        except Exception as e:
+            logger.bind(tag=TAG).warning(f"telegram voice to {name}: {type(e).__name__}")
+            ok = False
+        if ok:
+            reached.append(name)
+    logger.bind(tag=TAG).info(f"telegram: message from the speaker to {', '.join(reached) or 'nobody'}")
+    return reached
+
+
+def _pcm(asr, conn, packets):
+    if not packets:
+        return b""
+    frames = packets if conn.audio_format == "pcm" else asr.decode_opus(packets)
+    return b"".join(frames)
+
+
+def _say_turn(conn, text):
+    from core.providers.tts.dto.dto import TTSMessageDTO, SentenceType, ContentType
+    conn.client_abort = False
+    conn.sentence_id = uuid.uuid4().hex
+    q = conn.tts.tts_text_queue
+    q.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.FIRST, content_type=ContentType.ACTION))
+    q.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.MIDDLE,
+                        content_type=ContentType.TEXT, content_detail=text))
+    conn.tts.store_tts_text(conn.sentence_id, text)
+    q.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.LAST, content_type=ContentType.ACTION))
+
+
+def _names(reached):
+    return " dan ".join(reached)
+
+
+def _patch_asr():
+    """Keep each utterance's audio on the connection, and route the one after "Silakan bicara" to
+    Telegram instead of the AI."""
+    from core.providers.asr.base import ASRProviderBase
+    if getattr(ASRProviderBase, "_clova_patched", False):
+        return
+    original = ASRProviderBase.handle_voice_stop
+
+    async def handle_voice_stop(self, conn, asr_audio_task):
+        rec = getattr(conn, "_tg_record", None)
+        if rec and time.time() - rec["at"] <= RECORD_WINDOW_S:
+            try:
+                text, _ = await self.speech_to_text_wrapper(asr_audio_task, conn.session_id, conn.audio_format)
+                text = text.get("content", "") if isinstance(text, dict) else (text or "")
+                if not text.strip():
+                    return  # noise: keep waiting for the message
+                conn._tg_record = None
+                logger.bind(tag=TAG).info(f"telegram: recorded message for {rec['to']}: {text}")
+                pcm = _pcm(self, conn, asr_audio_task)
+                reached = await asyncio.to_thread(send_from_speaker, rec["to"], pcm, text)
+                _say_turn(conn, f"Pesannya sudah terkirim ke {_names(reached)}." if reached
+                          else "Maaf, pesannya gagal dikirim. Coba lagi nanti.")
+            except Exception as e:
+                logger.bind(tag=TAG).error(f"telegram record: {e}")
+            return
+        conn._tg_record = None
+        conn._tg_last_utt = asr_audio_task
+        conn._tg_last_asr = self
+        return await original(self, conn, asr_audio_task)
+
+    ASRProviderBase.handle_voice_stop = handle_voice_stop
+    ASRProviderBase._clova_patched = True
+
+
+send_message_desc = {
+    "type": "function",
+    "function": {
+        "name": "send_message",
+        "description": (
+            "Kirim pesan suara dari speaker ke Telegram orang tua (Abi, Umma, atau keduanya). Pakai saat "
+            "diminta 'kirim pesan ke Abi', 'bilang ke Umma', 'sampaikan ke Abi dan Umma'. Kalau isi pesannya "
+            "sudah diucapkan dalam kalimat yang sama, isi `message` dengan isi pesannya saja. Kalau belum, "
+            "kosongkan `message`: speaker akan meminta anak bicara lalu merekam pesannya."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Penerima: 'Abi', 'Umma', atau 'semua'."},
+                "message": {"type": "string", "description": "Isi pesan bila sudah diucapkan, selain itu kosong."},
+            },
+            "required": ["to"],
+        },
+    },
+}
+
+
+@register_function("send_message", send_message_desc, ToolType.SYSTEM_CTL)
+def send_message(conn, to: str = "semua", message: str = ""):
+    people = _recipients(to)
+    if not _token() or not people:
+        return ActionResponse(action=Action.RESPONSE, response="Maaf, pengiriman pesan ke Telegram belum diatur.")
+    who = _names([n for _, n in people])
+    if (message or "").strip():
+        asr = getattr(conn, "_tg_last_asr", None)
+        pcm = _pcm(asr, conn, getattr(conn, "_tg_last_utt", None)) if asr else b""
+        reached = send_from_speaker(to, pcm, message)
+        if not reached:
+            return ActionResponse(action=Action.RESPONSE, response="Maaf, pesannya gagal dikirim. Coba lagi nanti.")
+        return ActionResponse(action=Action.RESPONSE, response=f"Pesannya sudah terkirim ke {_names(reached)}.")
+    conn._tg_record = {"to": to, "at": time.time()}
+    return ActionResponse(action=Action.RESPONSE, response=f"Silakan bicara, pesannya akan dikirim ke {who}.")
+
+
 def start():
     """Start the bot once per container (a file lock keeps a second process from polling too)."""
     global _started
@@ -356,4 +515,5 @@ def start():
     logger.bind(tag=TAG).info("telegram bot thread started" + ("" if _token() else " (no token yet)"))
 
 
+_patch_asr()
 start()

@@ -71,7 +71,7 @@ Rutinitas harian per jenis hari (hari sekolah, Jum'at, Sabtu, Minggu) di satu fi
 <td colspan="2" valign="top">
 
 ### 📨 Pesan dari Telegram
-Kirim **pesan suara** atau **tulisan** ke bot Telegram keluarga, dan Clova memutarnya di rumah dalam sekitar satu menit: pesan suara dengan suara pengirimnya sendiri, tulisan dibacakan ("Pesan dari Ayah: …"). Hanya akun Telegram yang diizinkan yang bisa mengirim, pesan di **jam tenang** ditahan sampai pagi, dan bot membalas saat pesan diputar atau kalau Clova sedang mati.
+Kirim **pesan suara** atau **tulisan** ke bot Telegram keluarga, dan Clova memutarnya di rumah dalam sekitar satu menit: pesan suara dengan suara pengirimnya sendiri, tulisan dibacakan ("Pesan dari Ayah: …"). Hanya akun Telegram yang diizinkan yang bisa mengirim, pesan di **jam tenang** ditahan sampai pagi, dan bot membalas saat pesan diputar atau kalau Clova sedang mati. Sebaliknya, anak-anak bisa bilang **"kirim pesan ke Abi"** (atau Umma) ke Clova: suara mereka sampai di Telegram orang tua sebagai pesan suara, lengkap dengan tulisannya.
 
 </td>
 </tr>

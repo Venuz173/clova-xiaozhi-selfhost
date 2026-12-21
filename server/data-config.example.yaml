@@ -50,6 +50,7 @@ Intent:
       - stop_audio
       - prayer_times
       - family_agenda
+      - send_message
 
 ASR:
   OpenaiASR:
