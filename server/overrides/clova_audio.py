@@ -423,7 +423,7 @@ async def on_hello(conn):
     """Called after the welcome of every connection: a connection inside a reminder's window (prayer
     time, sahur, imsak, dzikir, the family agenda) hears it at once, each once per day. Reminders
     due in the same minute are said together; a recording (dzikir, murottal) plays after them."""
-    from plugins_func.functions import clova_prayer
+    from plugins_func.functions import clova_prayer, clova_telegram
     device = getattr(conn, "device_id", None) or ""
     try:
         due, day = await asyncio.to_thread(clova_prayer.due_events, device, SCHEDULE)
@@ -436,10 +436,11 @@ async def on_hello(conn):
         surah = next((ev["surah"] for ev in due if ev.get("surah")), None)
         if not url and surah:
             url, _ = await asyncio.to_thread(find_recitation, surah)
+        waiting = await asyncio.to_thread(clova_telegram.pending_count)
     except Exception as e:
         logger.bind(tag=TAG).error(f"schedule lookup: {e}")
         return
-    if not due:
+    if not due and not waiting:
         return
     for _ in range(50):  # the TTS of a new connection comes up a moment after hello
         if getattr(conn, "tts", None):
@@ -448,21 +449,44 @@ async def on_hello(conn):
     else:
         logger.bind(tag=TAG).warning("scheduled reminder: no TTS on this connection")
         return
+    # Telegram messages are taken only now, on a connection that can say them.
+    inbox = await asyncio.to_thread(clova_telegram.take) if waiting else []
+    msg_text, voices = clova_telegram.spoken_parts(inbox)
+    if msg_text:
+        texts.append(msg_text)
     await asyncio.sleep(0.5)
-    keys = ",".join(ev["key"] for ev in due)
-    logger.bind(tag=TAG).info(f"scheduled {keys}" + (" + audio" if url else ""))
+    keys = ",".join([ev["key"] for ev in due] + (["telegram"] if inbox else []))
+    songs = [{"video_id": f"local:{p}", "title": "pesan", "audio_url": p, "source": "local"} for p in voices]
+    if url:
+        songs.append({"video_id": f"jadwal:{keys}", "title": f"jadwal:{keys}", "audio_url": url, "source": "mytube"})
+    logger.bind(tag=TAG).info(f"scheduled {keys}" + (f" + {len(songs)} audio" if songs else ""))
     conn.client_abort = False
     conn.sentence_id = uuid.uuid4().hex
     conn.tts.tts_text_queue.put(TTSMessageDTO(sentence_id=conn.sentence_id, sentence_type=SentenceType.FIRST,
                                               content_type=ContentType.ACTION))
     try:
         text = " ".join(t for t in texts if t)
-        if url:
-            await _start(conn, text, f"jadwal:{keys}", url)
+        if songs:
+            conn.tts.store_tts_text(conn.sentence_id, text)
+            _say(conn, text)
+            await _play_queue(conn, songs)
         else:
             _speak(conn, text)
     except Exception as e:
         logger.bind(tag=TAG).error(f"scheduled {keys}: {e}")
+
+
+async def http_inbox(request):
+    """GET /clova/inbox: "1" when the speaker should press its Action button now to play a family
+    message from Telegram, else "0". Asked by Clova's cron script every minute."""
+    from aiohttp import web
+    from plugins_func.functions import clova_telegram
+    try:
+        press = await asyncio.to_thread(clova_telegram.want_press)
+    except Exception as e:
+        logger.bind(tag=TAG).error(f"http inbox: {e}")
+        press = False
+    return web.Response(text="1\n" if press else "0\n", content_type="text/plain")
 
 
 async def http_schedule(request):

@@ -63,7 +63,15 @@ Kisah nabi, sahabat, dan hikmah sekitar **5 menit** (~90 kalimat pendek dalam 6 
 <td colspan="2" valign="top">
 
 ### 👨‍👩‍👧‍👦 Agenda keluarga & Google Calendar
-Rutinitas harian per jenis hari (hari sekolah, Jum'at, Sabtu, Minggu) di satu file JSON, dengan jam tetap atau **relatif waktu sholat** (`maghrib+15`). Clova membacakan **ringkasan pagi** dan **agenda besok** pukul 21.00, lalu mengingatkan tiap kegiatan: bangun, berangkat sekolah, PR, olahraga, mengaji, membaca buku, jatah main game, dan tidur. Acara **Google Calendar** (lewat alamat rahasia iCal) ikut dibacakan dan diingatkan 15 menit sebelumnya, kecuali rapat di jam kerja. Saat **libur nasional** (kalender Google) atau acara seharian berjudul "libur", hari kerja memakai rutinitas akhir pekan.
+Rutinitas harian per jenis hari (hari sekolah, Jum'at, Sabtu, Minggu) di satu file JSON, dengan jam tetap atau **relatif waktu sholat** (`maghrib+15`). Clova membacakan **ringkasan pagi** dan **agenda besok** pukul 21.00, lalu mengingatkan tiap kegiatan: bangun, berangkat sekolah, PR, olahraga, mengaji, membaca buku, jatah main game, dan tidur. Acara **Google Calendar** (lewat alamat rahasia iCal) ikut dibacakan dan diingatkan 15 menit sebelumnya, (bisa diatur agar acara di jam kerja dilewati). Saat **libur nasional** (kalender Google) atau acara seharian berjudul "libur", hari kerja memakai rutinitas akhir pekan.
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
+### 📨 Pesan dari Telegram
+Kirim **pesan suara** atau **tulisan** ke bot Telegram keluarga, dan Clova memutarnya di rumah dalam sekitar satu menit: pesan suara dengan suara pengirimnya sendiri, tulisan dibacakan ("Pesan dari Ayah: …"). Hanya akun Telegram yang diizinkan yang bisa mengirim, pesan di **jam tenang** ditahan sampai pagi, dan bot membalas saat pesan diputar atau kalau Clova sedang mati.
 
 </td>
 </tr>
@@ -225,7 +233,8 @@ sequenceDiagram
 7. Di installer Clova, isi OTA URL `http://IP_VPS/PATH_RAHASIA/ota/`.
 8. Atur lokasi jadwal sholat di `docker-compose.yml`: `CLOVA_LOCATION=PROVINSI|KAB/KOTA` (nama persis seperti di situs Kemenag), atau per perangkat lewat `CLOVA_LOCATIONS`.
 9. *(Opsional)* Agenda keluarga: salin `server/clova-agenda.example.json` ke `server/clova-data/agenda.json` dan sesuaikan. Untuk Google Calendar, simpan **alamat rahasia dalam format iCal** (Setelan kalender → Integrasikan kalender) ke `server/clova-data/ical.url`, satu URL per baris. Folder itu sebaiknya `chmod 750` dengan grup 10001 (pengguna container); jangan di-commit.
-10. *(Opsional)* Pasang pengingat terjadwal di Clova sesuai [clova/clova-sched](clova/clova-sched/README.md), dan tambahkan blok `/clova/schedule` dari `nginx/xiaozhi.conf`.
+10. *(Opsional)* Pasang pengingat terjadwal di Clova sesuai [clova/clova-sched](clova/clova-sched/README.md), dan tambahkan blok `/clova/schedule` dan `/clova/inbox` dari `nginx/xiaozhi.conf`.
+11. *(Opsional)* Pesan Telegram: buat bot di @BotFather, simpan tokennya di `server/clova-data/telegram.token` (jangan di-commit, jangan ditempel di chat mana pun), lalu salin `server/clova-telegram.example.json` ke `server/clova-data/telegram.json` dan isi ID Telegram keluarga. ID bisa dilihat dengan mengirim pesan ke bot: bot membalas dengan ID pengirim yang belum diizinkan.
 
 </details>
 

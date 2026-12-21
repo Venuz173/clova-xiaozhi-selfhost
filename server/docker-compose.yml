@@ -30,6 +30,7 @@ services:
       - ./overrides/clova_audio.py:/opt/xiaozhi-server/plugins_func/functions/clova_audio.py:ro
       - ./overrides/clova_prayer.py:/opt/xiaozhi-server/plugins_func/functions/clova_prayer.py:ro
       - ./overrides/clova_agenda.py:/opt/xiaozhi-server/plugins_func/functions/clova_agenda.py:ro
+      - ./overrides/clova_telegram.py:/opt/xiaozhi-server/plugins_func/functions/clova_telegram.py:ro
       # agenda.json (rutinitas keluarga) dan ical.url (alamat rahasia Google Calendar). Jangan di-commit.
       - ./clova-data:/opt/xiaozhi-server/data/clova:ro
       - ./overrides/http_server.py:/opt/xiaozhi-server/core/http_server.py:ro

@@ -84,9 +84,11 @@ class SimpleHttpServer:
                 )
 
                 # Clova: today's reminder minutes (prayer times, sahur, imsak, dzikir) for the
-                # speaker's cron script. See plugins_func/functions/clova_audio.py.
-                from plugins_func.functions.clova_audio import http_schedule
-                app.add_routes([web.get("/clova/schedule", http_schedule)])
+                # speaker's cron script, and whether a Telegram message is waiting.
+                # See plugins_func/functions/clova_audio.py and clova_telegram.py.
+                from plugins_func.functions.clova_audio import http_schedule, http_inbox
+                app.add_routes([web.get("/clova/schedule", http_schedule),
+                                web.get("/clova/inbox", http_inbox)])
 
                 # 运行服务
                 runner = web.AppRunner(app)

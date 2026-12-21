@@ -1,0 +1,5 @@
+{
+  "_keterangan": "Salin ke server/clova-data/telegram.json. izin: ID Telegram (angka) dan nama yang diucapkan Clova. Orang yang belum diizinkan dibalas bot dengan ID-nya. jam_tenang: pesan yang masuk di rentang ini ditahan sampai jam tenang selesai. Token bot ada di clova-data/telegram.token (jangan di-commit).",
+  "izin": {"123456789": "Ayah", "987654321": "Ibu"},
+  "jam_tenang": ["21:00", "04:30"]
+}
