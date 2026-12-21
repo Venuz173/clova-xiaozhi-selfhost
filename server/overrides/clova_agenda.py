@@ -412,9 +412,10 @@ def events_for(date, device_id=None):
         if it.get("surat"):
             ev["surah"] = int(it["surat"])
         out.append(ev)
-    lead = int((a.get("kalender") or {}).get("ingatkan_menit", 15) or 0)
+    kal = a.get("kalender") or {}
+    lead = int(kal.get("ingatkan_menit", 15) or 0)
     if lead > 0:
-        work = _work_hours(date, off)
+        work = _work_hours(date, off) if kal.get("lewati_jam_kerja", True) else None
         for at, title in calendar_events(date, off):
             if at is None or (work and work[0] <= at.time() < work[1]):
                 continue

@@ -1,11 +1,11 @@
 {
-  "_keterangan": "Salin ke server/clova-data/agenda.json. jam: 'HH:MM' atau relatif waktu sholat ('maghrib+15', 'ashar+25'). ingatkan: Clova mengucapkan 'ucapan' pada jamnya. ringkas: masuk ringkasan pagi. surat: nomor surat yang diputar (murottal). Waktu sholat, dzikir pagi 06.00 dan petang 17.00 sudah otomatis, tidak perlu ditulis di sini. Hari kerja yang jatuh pada libur nasional (kalender Google) atau acara seharian berjudul 'libur' memakai rutinitas_saat_libur.",
+  "_keterangan": "Salin ke server/clova-data/agenda.json. jam: 'HH:MM' atau relatif waktu sholat ('maghrib+15', 'ashar+25'). ingatkan: Clova mengucapkan 'ucapan' pada jamnya. ringkas: masuk ringkasan pagi. surat: nomor surat yang diputar (murottal). Waktu sholat, dzikir pagi 06.00 dan petang 17.00 sudah otomatis, tidak perlu ditulis di sini. Hari kerja yang jatuh pada libur nasional (kalender Google) atau acara seharian berjudul 'libur' memakai rutinitas_saat_libur. kalender.lewati_jam_kerja: true = acara kalender di jam_kerja tidak diingatkan (hanya dibacakan di ringkasan).",
   "hari": {
     "senin": "sekolah", "selasa": "sekolah", "rabu": "sekolah", "kamis": "sekolah",
     "jumat": "jumat", "sabtu": "sabtu", "minggu": "minggu"
   },
   "jam_kerja": {"hari": ["senin", "selasa", "rabu", "kamis", "jumat"], "mulai": "09:00", "selesai": "18:00"},
-  "kalender": {"ingatkan_menit": 15},
+  "kalender": {"ingatkan_menit": 15, "lewati_jam_kerja": false},
   "libur_nasional": true,
   "kata_libur": ["libur"],
   "rutinitas_saat_libur": "sabtu",
