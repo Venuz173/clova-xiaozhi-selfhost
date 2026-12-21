@@ -348,6 +348,8 @@ def _loop():
 # the utterance that asked is the message. Said alone, Clova answers "Silakan bicara" and the next
 # utterance is the message: it goes to Telegram instead of the AI.
 RECORD_WINDOW_S = 40
+MESSAGE_GAP_S = 3.0    # this long without speech ends a recorded message
+MESSAGE_MAX_S = 60     # a recorded message is sent after this long at most
 
 
 def _recipients(to):
@@ -433,20 +435,41 @@ def _patch_asr():
         return
     original = ASRProviderBase.handle_voice_stop
 
+    async def finish(asr, conn, rec):
+        """Send the message once the child has been quiet for MESSAGE_GAP_S: a pause for breath
+        ends a VAD segment, so one message often arrives in several pieces."""
+        while True:
+            await asyncio.sleep(MESSAGE_GAP_S)
+            quiet = time.time() - rec["last"] >= MESSAGE_GAP_S and not getattr(conn, "client_have_voice", False)
+            if quiet or time.time() - rec["started"] > MESSAGE_MAX_S:
+                break
+        if conn._tg_record is not rec:
+            return
+        conn._tg_record = None
+        text = " ".join(rec["texts"])
+        logger.bind(tag=TAG).info(f"telegram: recorded message for {rec['to']}: {text}")
+        try:
+            pcm = b"".join(rec["pcm"])
+            reached = await asyncio.to_thread(send_from_speaker, rec["to"], pcm, text)
+            _say_turn(conn, f"Pesannya sudah terkirim ke {_names(reached)}." if reached
+                      else "Maaf, pesannya gagal dikirim. Coba lagi nanti.")
+        except Exception as e:
+            logger.bind(tag=TAG).error(f"telegram record: {e}")
+
     async def handle_voice_stop(self, conn, asr_audio_task):
         rec = getattr(conn, "_tg_record", None)
-        if rec and time.time() - rec["at"] <= RECORD_WINDOW_S:
+        if rec and (rec.get("texts") or time.time() - rec["at"] <= RECORD_WINDOW_S):
             try:
                 text, _ = await self.speech_to_text_wrapper(asr_audio_task, conn.session_id, conn.audio_format)
                 text = text.get("content", "") if isinstance(text, dict) else (text or "")
                 if not text.strip():
                     return  # noise: keep waiting for the message
-                conn._tg_record = None
-                logger.bind(tag=TAG).info(f"telegram: recorded message for {rec['to']}: {text}")
-                pcm = _pcm(self, conn, asr_audio_task)
-                reached = await asyncio.to_thread(send_from_speaker, rec["to"], pcm, text)
-                _say_turn(conn, f"Pesannya sudah terkirim ke {_names(reached)}." if reached
-                          else "Maaf, pesannya gagal dikirim. Coba lagi nanti.")
+                rec.setdefault("texts", []).append(text.strip())
+                rec.setdefault("pcm", []).append(_pcm(self, conn, asr_audio_task))
+                rec.setdefault("started", time.time())
+                rec["last"] = time.time()
+                if not rec.get("task"):
+                    rec["task"] = asyncio.get_running_loop().create_task(finish(self, conn, rec))
             except Exception as e:
                 logger.bind(tag=TAG).error(f"telegram record: {e}")
             return
