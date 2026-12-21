@@ -456,7 +456,8 @@ async def on_hello(conn):
         texts.append(msg_text)
     await asyncio.sleep(0.5)
     keys = ",".join([ev["key"] for ev in due] + (["telegram"] if inbox else []))
-    songs = [{"video_id": f"local:{p}", "title": "pesan", "audio_url": p, "source": "local"} for p in voices]
+    songs = [{"video_id": f"local:{p}", "title": "pesan", "audio_url": p, "source": "local",
+              "_silent": True} for p in voices]  # no "Mở bài ..." from the player
     if url:
         songs.append({"video_id": f"jadwal:{keys}", "title": f"jadwal:{keys}", "audio_url": url, "source": "mytube"})
     logger.bind(tag=TAG).info(f"scheduled {keys}" + (f" + {len(songs)} audio" if songs else ""))
