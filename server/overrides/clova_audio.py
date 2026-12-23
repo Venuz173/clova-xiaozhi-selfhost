@@ -2,7 +2,7 @@
 on the speaker, by voice.
 
 Playback reuses play_youtube's streaming queue (`_play_queue`): ffmpeg reads the MP3 URL as it
-plays, the wake word pauses it for a question and it resumes afterwards. Tracks are passed with
+plays, and one press of the Action button stops it for good (see _stop_on_press). Tracks are passed with
 source "mytube" so that queue stays silent (its announcements are Vietnamese) and never tops up
 with "related" songs: only what was asked for plays.
 
@@ -371,9 +371,33 @@ def play_audio(conn: "ConnectionHandler", kind: str, surah: int = 0, reciter: st
 @register_function("stop_audio", stop_audio_desc, ToolType.SYSTEM_CTL)
 def stop_audio(conn: "ConnectionHandler"):
     if not getattr(conn, "_yt_session", None):
-        return ActionResponse(action=Action.RESPONSE, response="Tidak ada audio yang sedang diputar.")
+        return ActionResponse(action=Action.RESPONSE, response="Baik, audionya sudah berhenti.")
     conn._yt_session = None
     return ActionResponse(action=Action.RESPONSE, response="Baik, saya hentikan.")
+
+
+def _stop_on_press():
+    """One press of the Action button ends the recording. The queue's own rule is to resume it after
+    12 seconds without speech or once a question is answered, so a listener who pressed only to stop
+    heard it start again; and Clova cannot hear "Alexa" while it plays, so the button is the one way
+    to stop. The press arrives as an "abort" message. Speech picked up by the microphone interrupts
+    by another path (startToChat) and still resumes: background talk must not end a dzikir."""
+    from core.handle.textHandler.abortMessageHandler import AbortTextMessageHandler
+    if getattr(AbortTextMessageHandler, "_clova_patched", False):
+        return
+    original = AbortTextMessageHandler.handle
+
+    async def handle(self, conn, msg_json):
+        if getattr(conn, "_yt_session", None):
+            conn._yt_session = None
+            logger.bind(tag=TAG).info("audio stopped by the Action button")
+        return await original(self, conn, msg_json)
+
+    AbortTextMessageHandler.handle = handle
+    AbortTextMessageHandler._clova_patched = True
+
+
+_stop_on_press()
 
 
 # --- Scheduled dzikir -------------------------------------------------------------------------

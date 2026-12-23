@@ -117,7 +117,7 @@ Port server hanya terbuka di localhost. nginx memakai **path rahasia** dan **all
 | *"Alexa, putar kajian Ustadz Firanda tentang tauhid"* | Episode Ustadz Firanda yang judulnya memuat "tauhid" |
 | *"Alexa, putar Radio Rodja"* | Kajian Radio Rodja terbaru |
 | *"Alexa"* lalu bertanya, saat audio diputar | Audio dijeda, Clova menjawab, lalu audio lanjut |
-| *"Alexa, berhenti"* | Audio dihentikan |
+| Tekan tombol **Action** sekali | Murottal, kajian, atau dzikir berhenti total. Clova tidak mendengar "Alexa" selama audio berputar |
 | *"Alexa, kecilkan volume"* / *"nyalakan Bluetooth"* | Alat bawaan Clova dijalankan |
 | *"Alexa, jadwal sholat hari ini"* | Imsak (saat Ramadhan) dan lima waktu untuk lokasi speaker |
 | *"Alexa, agenda hari ini apa?"* / *"…agenda besok"* | Rutinitas keluarga + acara Google Calendar |
