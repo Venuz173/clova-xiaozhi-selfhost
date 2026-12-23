@@ -57,6 +57,8 @@ Masuk waktu **Subuh, Dzuhur, Ashar, Maghrib, Isya**, Clova langsung mengingatkan
 ### 📖 Mode cerita anak
 Kisah nabi, sahabat, dan hikmah sekitar **5 menit** (~90 kalimat pendek dalam 6 bagian), dengan bahasa sederhana dan pertanyaan ringan untuk anak. Hanya bersumber dari Al-Quran, hadits shahih, dan sirah.
 
+Dongeng dibacakan dari naskah di `server/dongeng/`: delapan dongeng Hans Christian Andersen yang diceritakan ulang untuk anak. Tambah file `.txt` baru untuk menambah dongeng. Dongeng tanpa naskah diceritakan oleh AI.
+
 </td>
 </tr>
 <tr>
@@ -120,6 +122,7 @@ Port server hanya terbuka di localhost. nginx memakai **path rahasia** dan **all
 | *"Alexa, jadwal sholat hari ini"* | Imsak (saat Ramadhan) dan lima waktu untuk lokasi speaker |
 | *"Alexa, agenda hari ini apa?"* / *"…agenda besok"* | Rutinitas keluarga + acara Google Calendar |
 | *"Alexa, ceritakan kisah Nabi Yunus"* | Cerita anak sekitar 5 menit |
+| *"Alexa, ceritakan dongeng Itik Buruk Rupa"* / *"ada dongeng apa saja?"* | Dibacakan dari naskah di server |
 
 > [!NOTE]
 > YouTube tidak didukung: YouTube menolak unduhan dari IP data center ("Sign in to confirm you're not a bot"). Untuk YouTube, pakai Bluetooth dari HP.
@@ -281,10 +284,12 @@ clova-xiaozhi-selfhost/
 │   ├── data-config.example.yaml  # contoh config, API key & alamat dikosongkan
 │   ├── clova-template.txt        # template prompt sistem (pengganti versi bahasa Cina)
 │   ├── clova-agenda.example.json # 📅 contoh rutinitas keluarga (salin ke clova-data/agenda.json)
+│   ├── dongeng/                  # 📖 naskah dongeng, satu file .txt per dongeng
 │   └── overrides/
 │       ├── clova_audio.py        # 🎵 murottal, kajian, pengingat terjadwal
 │       ├── clova_prayer.py       # 🕋 jadwal Kemenag, Ramadhan, sahur & imsak
 │       ├── clova_agenda.py       # 👨‍👩‍👧‍👦 agenda keluarga, Google Calendar (iCal), hari libur
+│       ├── clova_story.py        # 📖 pembaca naskah dongeng
 │       ├── http_server.py        # endpoint /clova/schedule untuk cron Clova
 │       ├── edge_trim.py          # 🗣️ Edge TTS: pangkas hening, lafal Allah, rate
 │       ├── openai.py             # ⚡ matikan reasoning

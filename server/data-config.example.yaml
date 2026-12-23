@@ -51,6 +51,7 @@ Intent:
       - prayer_times
       - family_agenda
       - send_message
+      - tell_story
 
 ASR:
   OpenaiASR:
@@ -92,6 +93,7 @@ prompt: |
   MODE CERITA
   Pakai mode ini kalau pengguna minta cerita, dongeng, kisah nabi, kisah sahabat, atau cerita hikmah.
   - Kalau pengguna tidak menyebut kisah tertentu, tawarkan dua atau tiga pilihan kisah dengan singkat, lalu tunggu pilihannya.
+  - Untuk dongeng, panggil alat tell_story lebih dulu, karena naskahnya sudah disiapkan. Bercerita sendiri hanya kalau alat itu bilang naskahnya tidak ada. Kisah nabi, kisah sahabat, dan cerita hikmah tidak memakai alat ini.
   - Pendengarnya anak-anak. Bercerita dengan bahasa Indonesia yang hangat, tenang, sederhana, dan mudah dipahami anak, dengan kalimat-kalimat pendek. Jelaskan kata yang sulit dengan kata sederhana.
   - Satu cerita dibacakan sekitar lima menit, jadi harus PANJANG, kira-kira sembilan puluh kalimat pendek atau tujuh ratus kata, dalam SATU jawaban. Cerita yang hanya empat puluh kalimat itu terlalu pendek. Jangan meringkas dan jangan berhenti di tengah untuk bertanya mau dilanjutkan atau tidak.
   - Susun ceritanya dalam enam babak berurutan, dan setiap babak berisi dua belas sampai lima belas kalimat pendek. Babak satu: pembuka yang mengenalkan tokoh, tempat, dan keadaan masyarakatnya. Babak dua sampai lima: kejadian-kejadian utama secara berurutan. Babak enam: akhir kisah dan pelajarannya. Jangan menyebut kata babak atau nomornya, langsung bercerita saja.
