@@ -6,7 +6,7 @@
   <img alt="Perangkat" src="https://img.shields.io/badge/perangkat-Clova%20ON%2B%20(A113X)-0f5a43">
   <img alt="Server" src="https://img.shields.io/badge/xiaozhi--server-v0.9.4-2bd38f">
   <img alt="LLM" src="https://img.shields.io/badge/LLM-OpenAI-412991?logo=openai&logoColor=white">
-  <img alt="TTS" src="https://img.shields.io/badge/TTS-Edge%20(gratis)-0078D4">
+  <img alt="TTS" src="https://img.shields.io/badge/TTS-OpenAI%20%2B%20Edge-0078D4">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white">
   <img alt="Bahasa" src="https://img.shields.io/badge/bahasa-Indonesia-red">
   <img alt="Jadwal" src="https://img.shields.io/badge/jadwal%20sholat-Kemenag-1b7f3b">
@@ -140,7 +140,7 @@ flowchart TB
             direction LR
             V["VAD<br/>SileroVAD"] --> A["ASR<br/>gpt-4o-mini-transcribe"]
             A --> L["LLM<br/>OpenAI · function_call"]
-            L --> T["TTS<br/>Edge · Brian −25%"]
+            L --> T["TTS<br/>OpenAI · cedar<br/>cadangan: Edge"]
             L --> P["🎵 clova_audio<br/>play_audio / stop_audio"]
         end
     end
@@ -291,6 +291,7 @@ clova-xiaozhi-selfhost/
 │       ├── clova_agenda.py       # 👨‍👩‍👧‍👦 agenda keluarga, Google Calendar (iCal), hari libur
 │       ├── clova_story.py        # 📖 pembaca naskah dongeng
 │       ├── http_server.py        # endpoint /clova/schedule untuk cron Clova
+│       ├── openai_voice.py       # 🗣️ suara OpenAI, dicek per kalimat, cadangan Edge
 │       ├── edge_trim.py          # 🗣️ Edge TTS: pangkas hening, lafal Allah, rate
 │       ├── openai.py             # ⚡ matikan reasoning
 │       ├── base.py               # prefetch TTS 3 kalimat
@@ -303,13 +304,22 @@ clova-xiaozhi-selfhost/
 └── diagnostics/                  # 🩺 monitor buffer audio, uji latensi & panjang cerita
 ```
 
-## 🔈 Catatan Edge TTS
+## 🔈 Catatan suara
+
+Suara utama adalah `cedar` dari OpenAI, diatur di `TTS.OpenAIVoice`. Pilihan lain: `marin`, `sage`, `coral`, `alloy`, `ash`, `ballad`, `echo`, `shimmer`, `verse`.
+
+- **Model:** `gpt-realtime-2.1-mini`. Model TTS OpenAI yang lama (`tts-1`, `gpt-4o-mini-tts`) ditutup 6 Januari 2027.
+- **Ketepatan:** model ini bisa mengubah kalimat, jadi setiap kalimat dicocokkan dengan transkripnya. Kalau tidak cocok, diulang sekali, lalu dibaca Edge.
+- **Biaya:** sekitar $0,024 per menit suara. Dongeng yang dihentikan tidak terus dibuat suaranya. Murottal, kajian, dan dzikir tidak memakai suara ini.
+- **Kembali ke yang gratis:** ganti `selected_module.TTS` menjadi `EdgeTTS`, lalu mulai ulang container.
+
+Suara Edge yang bisa dipakai:
 
 | Suara | Keterangan |
 |---|---|
 | `id-ID-ArdiNeural` | Laki-laki, Indonesia asli |
 | `id-ID-GadisNeural` | Perempuan, Indonesia asli |
-| `en-US-BrianMultilingualNeural` | **Dipakai sekarang.** Multibahasa, sedikit logat asing, `rate: "-25%"` supaya pelan untuk anak |
+| `en-US-BrianMultilingualNeural` | **Dipakai sebagai cadangan.** Multibahasa, sedikit logat asing, `rate: "-25%"` supaya pelan untuk anak |
 
 ## 🙏 Terima kasih
 

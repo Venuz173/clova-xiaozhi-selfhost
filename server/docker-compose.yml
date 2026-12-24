@@ -24,6 +24,7 @@ services:
       - ./overrides/openai.py:/opt/xiaozhi-server/core/providers/llm/openai/openai.py:ro
       - ./overrides/base.py:/opt/xiaozhi-server/core/providers/tts/base.py:ro
       - ./overrides/edge_trim.py:/opt/xiaozhi-server/core/providers/tts/edge.py:ro
+      - ./overrides/openai_voice.py:/opt/xiaozhi-server/core/providers/tts/openai_voice.py:ro
       - ./overrides/audioRateController.py:/opt/xiaozhi-server/core/utils/audioRateController.py:ro
       - ./overrides/sendAudioHandle.py:/opt/xiaozhi-server/core/handle/sendAudioHandle.py:ro
       - ./overrides/helloHandle.py:/opt/xiaozhi-server/core/handle/helloHandle.py:ro

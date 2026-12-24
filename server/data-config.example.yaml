@@ -1,4 +1,4 @@
-# Contoh konfigurasi xiaozhi-esp32-server untuk Clova ON+ (OpenAI + Edge TTS).
+# Contoh konfigurasi xiaozhi-esp32-server untuk Clova ON+ (OpenAI, dengan Edge TTS sebagai suara cadangan).
 # Salin menjadi data-config.yaml, isi API key OpenAI di DUA tempat (ASR dan LLM),
 # lalu ganti IP_VPS dan PATH_RAHASIA sesuai server kamu.
 server:
@@ -37,7 +37,7 @@ selected_module:
   ASR: OpenaiASR
   LLM: OpenAILLM
   VLLM: OpenAILLM
-  TTS: EdgeTTS
+  TTS: OpenAIVoice   # atau EdgeTTS (gratis)
   Memory: nomem
   Intent: function_call
 
@@ -69,6 +69,13 @@ LLM:
     model_name: gpt-6-luna
 
 TTS:
+  # Suara OpenAI, berbayar. Memakai api_key dari LLM.OpenAILLM. EdgeTTS di bawah tetap wajib ada sebagai cadangan.
+  OpenAIVoice:
+    type: openai_voice
+    model: gpt-realtime-2.1-mini
+    voice: cedar        # cedar, marin, sage, coral, alloy, ash, ballad, echo, shimmer, verse
+    speed: 1.0
+    output_dir: tmp/
   EdgeTTS:
     type: edge
     voice: en-US-BrianMultilingualNeural
